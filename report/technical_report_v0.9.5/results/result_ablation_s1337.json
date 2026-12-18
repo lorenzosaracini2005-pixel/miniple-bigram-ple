@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "status": "draft_for_merge",
+  "track": "A",
+  "run_name": "ablation_s1337",
+  "hypothesis": "Dose-response ablation of the Track A hypothesis: indexing ALL 64 per-layer-embedding (PLE) channels by a hashed (previous token, current token) bigram instead of by the current token alone, at an identical 146,496,016 parameters and 2,999,910,400 tokens, changes the frozen full-vocabulary validation CE relative to the supplied control (unigram 64/0) and to the candidate (32/32).",
+  "code_revision_or_patch": "spindro/miniple-challenge v1.0.2 (commit ab78ea34b49edc000e8dc05128857ce6b036c721) + team_code_step1.patch (SHA256 abf6a593475bfdfc9ed384f23b14b84066f9dba83eb087f670d37d689b34da5f); driver script vast_step4.sh v1 (SHA256 324484ce1a82d09f3bc7e1692bd3c75da0860ce079f258cf72e0e6710b7c4027)",
+  "command": "GPU_ID=0 OUT_DIR=runs/ablation_s1337 DATA_DIR=data/ultrafineweb_3b PLE_BIGRAM_DIM=64 SEED=1337 bash scripts/train.sh  (via RUN=ablation_s1337 bash ~/vast_step4.sh train)",
+  "seed": 1337,
+  "starting_condition": "random initialization (scratch), no pretrained weights",
+  "base_checkpoint_sha256": null,
+  "inherited_training_tokens": 0,
+  "parameters": {
+    "unique_total_during_training": 146496016,
+    "trainable": 146496016,
+    "active_per_token": 146496016,
+    "auxiliary": 0,
+    "deployed": 146496016,
+    "notes": "PLE table = one bigram-indexed Embedding(32768, 18x64) = 37,748,736 parameters (AdamW group), replacing the unigram table of the same shape; 0 unigram / 64 bigram channels per layer. active_per_token counts all parameters as dense (each token reads 18 x 64 = 1,152 PLE values, as in the control). Optimizer split printed by train.py: Muon 87,736,320, AdamW 58,759,696."
+  },
+  "data": {
+    "manifest": "data/ultrafineweb_3b rebuilt with prepare_data.py defaults; 6/6 files equal to v1.1.0 baselines/3b/data.sha256 (stage1_l2.bin 9f00d14a..., decay_l2.bin 138786ab..., decay_l3_qa.bin 1c50faae..., decay_l3_style.bin 4781f76e..., tokenizer.json 78025606..., val_l2.bin cd9b0e5c...); trainer data_fingerprint b100676eaaeae47827a1aaf8b84f7625606bed9595c9300ff9bff04dee93923d",
+    "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+    "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+    "sources_and_revisions": [
+      "openbmb/Ultra-FineWeb (L2) @ 02c85641e3d19a854be2e09139c25adaa9518063",
+      "openbmb/Ultra-FineWeb-L3 @ bc3b1ba986fcaef6871b9790a413b16267c2de0f (Ultra-FineWeb-L3-en-QA-Synthetic, Ultra-FineWeb-L3-en-Multi-Style-Synthetic)"
+    ],
+    "mixture_by_token_count": {
+      "stage1_l2.bin": 1499955200,
+      "decay_l2.bin": 899973120,
+      "decay_l3_qa.bin": 299991040,
+      "decay_l3_style.bin": 299991040,
+      "schedule": "pure L2 to 1,499,955,200 tokens; 75/12.5/12.5 L2/QA/style to 2,099,937,280; 50/25/25 in the cooldown (default mixture, unchanged)"
+    },
+    "nonpadding_token_exposures": 2999910400,
+    "replayed_tokens": 0,
+    "auxiliary_prediction_events": 0,
+    "sft_unmasked_response_tokens": null
+  },
+  "training": {
+    "effective_batch_tokens": 163840,
+    "context_length": 2048,
+    "optimizer_and_schedule": "MuonAdamW (Muon lr 8e-4 for hidden matrices, AdamW lr 6e-4 for embeddings incl. the bigram PLE table, weight decay 0.1/0.0 as in train.py); WSD: 62 warm-up updates, stable to 2,099,937,280 tokens, linear decay to 0 over 899,973,120 tokens; 18,310 updates; sampled softmax pr360 (P=10,240 then 14,336 from update 10,437), full softmax from update 12,817",
+    "precision": "bf16 autocast, FlashAttention 2, Liger CE, torch.compile max-autotune-no-cudagraphs",
+    "eval_grid_tokens": 40960000,
+    "all_attempts_gpu_hours": {
+      "full_run_training_rtx3090": 11.14,
+      "pilot_P3_ablation_modal_a10_by_M4": 1.9,
+      "step5_pertoken_and_knockout_modal_a10": "under 0.1 (USD 0.100 total for all Step 5 Modal jobs, billing report)",
+      "notes": "Training wall time 40,108 s from the metrics.jsonl start event to the complete event. One attempt, no resume. The rented instance also ran setup, data preparation, control re-score, evaluation and benchmarks, and stayed idle about 8.3 h after training before evaluation (cost only). A first instance with an unusable image was destroyed before running anything."
+    }
+  },
+  "evaluation": {
+    "final_ce": 3.0072511807084084,
+    "target_ce": 3.0082439556717873,
+    "target_reached": true,
+    "preceding_evaluation": {
+      "step": 18000,
+      "tokens": 2949120000,
+      "ce": 3.011549,
+      "ce_full": 3.0115486159920692
+    },
+    "qualifying_evaluation": {
+      "step": 18250,
+      "tokens": 2990080000,
+      "ce": 3.00738,
+      "ce_full": 3.0073804780840874
+    },
+    "actual_evaluation_token_positions": [
+      40960000,
+      81920000,
+      122880000,
+      163840000,
+      204800000,
+      245760000,
+      286720000,
+      327680000,
+      368640000,
+      409600000,
+      450560000,
+      491520000,
+      532480000,
+      573440000,
+      614400000,
+      655360000,
+      696320000,
+      737280000,
+      778240000,
+      819200000,
+      860160000,
+      901120000,
+      942080000,
+      983040000,
+      1024000000,
+      1064960000,
+      1105920000,
+      1146880000,
+      1187840000,
+      1228800000,
+      1269760000,
+      1310720000,
+      1351680000,
+      1392640000,
+      1433600000,
+      1474560000,
+      1515520000,
+      1556480000,
+      1597440000,
+      1638400000,
+      1679360000,
+      1720320000,
+      1761280000,
+      1802240000,
+      1843200000,
+      1884160000,
+      1925120000,
+      1966080000,
+      2007040000,
+      2048000000,
+      2088960000,
+      2129920000,
+      2170880000,
+      2211840000,
+      2252800000,
+      2293760000,
+      2334720000,
+      2375680000,
+      2416640000,
+      2457600000,
+      2498560000,
+      2539520000,
+      2580480000,
+      2621440000,
+      2662400000,
+      2703360000,
+      2744320000,
+      2785280000,
+      2826240000,
+      2867200000,
+      2908160000,
+      2949120000,
+      2990080000,
+      2999910400
+    ],
+    "checkpoint_sha256": "79fb15d68a028ebe2a7e94178d74177c07ccdb0c386ead6352366abb24898319",
+    "benchmark_outputs": [
+      "step4_out/ablation_s1337_benchmarks.json in step4_ablation_s1337.tar.gz (SHA256 eba9f0247b052cf431c962bb06298c595295fe8d9993d40e4f247a0c83a84bed): zero-shot, full sets, no --limit, 0 truncated requests. HellaSwag acc 0.2978490340569608 / acc_norm 0.3280223063134834; PIQA acc 0.6441784548422198 / acc_norm 0.6305767138193689; ARC-Easy acc 0.5311447811447811 / acc_norm 0.4696969696969697; ARC-Challenge acc 0.22098976109215018 / acc_norm 0.24232081911262798"
+    ],
+    "task_specific_outputs": [
+      "step4_out/ablation_s1337_validation.json (evaluate_loss.py, BF16, batch 20, 262,144 positions): 3.0072511807084084",
+      "control re-score on the same instance: 3.0082439556717873 (difference from the supplied value +0.000000); Delta(ablation - control re-score) = -0.000993 nats",
+      "step5_results/pertoken_ablation_s1337.json (consistent: true), knockout_ablation_s1337.json, bins_ablation_s1337.json, collide.json"
+    ],
+    "test_set_status": "no held-out test set used; all results are development-set results on the public frozen validation file"
+  },
+  "timing": {
+    "definition": "Track A is a fixed-budget comparison; wall-clock time to target was not a pre-registered endpoint",
+    "process_to_target_seconds": null,
+    "training_start_to_target_seconds": null,
+    "compile_cache_policy": "fresh instance, cold torch.compile/Inductor cache (max-autotune-no-cudagraphs), compilation included in the training wall time",
+    "segments_and_interruptions": [
+      {
+        "start_utc": "2026-12-02T14:35:37Z",
+        "end_utc": "2026-12-03T01:44:05Z",
+        "updates": "0-18310",
+        "resume": null,
+        "wall_seconds": 40108
+      }
+    ],
+    "preprocessing_seconds": null,
+    "peak_allocated_gib": 19.25,
+    "peak_reserved_gib": null,
+    "notes": "peak_allocated from torch.cuda.max_memory_allocated in train.log; reserved memory was not logged; preprocessing time not logged separately"
+  },
+  "environment": {
+    "gpu_model_and_uuid": "NVIDIA GeForce RTX 3090 24 GB, GPU-f68a99e2-f5a9-7e2b-5b0e-636cb8d133d4 (Vast.ai on-demand, France, $0.243/h, reliability 98.28%)",
+    "gpu_power_clock_policy": "provider default, not changed",
+    "driver_cuda_pytorch": "driver 615.71.09 (CUDA 13.4 driver API), torch 2.8.0+cu128, triton 3.4.0, flash_attn 2.8.3.post1, liger_kernel 0.8.4, Python 3.12.3",
+    "package_versions_file": "step4_out/env/pip_freeze_train.txt and pip_freeze_eval.txt in step4_ablation_s1337.tar.gz (lm_eval @ d6de81643928d653435c431bae19945d41d32520)",
+    "cpu_ram_storage": "12 CPU cores (AMD Ryzen 5 5600), 100 GB disk; image vastai/base-image:cuda-12.8.1-cudnn-devel-ubuntu24.04-py314-2026-11-20; kernel 6.8.0-149-generic",
+    "compile_and_thread_settings": "OMP_NUM_THREADS=4, TORCHINDUCTOR_COMPILE_THREADS=4 (scripts/train.sh defaults), torch.compile max-autotune-no-cudagraphs"
+  },
+  "correctness_checks": [
+    "CPU unit tests of the team code: 35/35 OK in setup; 6/6 bigram tests (parameter inventory 146,496,016 for dims 0/32/64, bit-identical no-op at dim 0, causality, index function with reference vector [1,2,3,32767,0,5,5] -> [19847,19391,18531,6120,20708,2954,28466], evaluator path and checkpoint round trip, cached generation refused for bigram models)",
+    "team-code SHA256 check (7 files) passed before setup and before training",
+    "data parity: 6/6 files OK against v1.1.0 baselines/3b/data.sha256",
+    "control re-score on this instance: 3.0082439556717873, +0.000000 from the supplied value (limit 0.001)",
+    "run complete: 18,310 updates, 2,999,910,400 tokens, no resume, no NaN, no traceback",
+    "Step 5 pertoken (Modal A10): mean_per_token_ce 3.007004737854004 vs official_ce_same_run 3.0072023794054985, difference -0.000198, consistent: true; checkpoint_sha256 recomputed = 79fb15d6...8319",
+    "Step 5 knockout: 'none' CE 3.0072023794054985 = official_ce_same_run",
+    "Step 5 bigrams: content_sha256 dbfbd5be4fc79ad997745596f589c6a5304e45fa9e107b9c5eccb66cd67d1af4, identical to the coordinator's independent run"
+  ],
+  "limitations": [
+    "target_reached uses the course target (the supplied control CE). Our pre-registered success rule was stricter: CE <= CE(control) - delta = 3.0032439557 with delta = 0.005. This run's Delta is -0.000993, smaller than delta in size, so by the pre-registered rule the result is inconclusive, not a success.",
+    "The ablation is a dose-response arm, not the primary comparison; by the pre-registered table (bigram dim 32 vs 0 within delta) the conclusion is 'no detectable benefit at this budget'.",
+    "Single seed (1337) for the ablation; the pre-registered comparison uses one supplied control seed; an exploratory second control seed (control_s1338, run after the results) gives s_ctrl = 0.002627 nats per token at the full budget (pilot estimate 0.001569 at 399,769,600 tokens).",
+    "Development-set results only (public frozen validation file, 262,144 positions).",
+    "The control was trained by the instructor on a different RTX 3090 (driver 580.105.08); our re-score on this instance reproduces its CE exactly.",
+    "Deviations accepted by the coordinator: Vast template image instead of nvidia/cuda, reliability 98.28% (< 99% requested)."
+  ]
+}

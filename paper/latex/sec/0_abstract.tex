@@ -1,0 +1,9 @@
+\begin{abstract}
+\textbf{Track A: lower loss at the same token budget.}
+MiniPLE gives each of its 18 layers a 64-dimensional per-layer embedding (PLE) that is looked up from the current token.
+We ask whether indexing half of these channels by a hashed \emph{bigram} (previous token, current token) lowers the full-vocabulary validation cross-entropy (CE) at an identical parameter count (146,496,016) and an identical budget of 2,999,910,400 training tokens.
+Against the instructor-supplied control (CE 3.00824), our candidate reaches 3.00419 ($\Delta=-0.0041$ nats/token; second seed $-0.0035$).
+This is smaller than our pre-registered noise threshold $\delta=0.005$, so the result is \emph{inconclusive}.
+An exploratory second control seed differs from the supplied control by 0.0026, which is comparable to these gains.
+The model does use the bigram channels (zeroing them costs $+0.022$ nats), but their net benefit at this budget is within seed-to-seed variability.
+\end{abstract}

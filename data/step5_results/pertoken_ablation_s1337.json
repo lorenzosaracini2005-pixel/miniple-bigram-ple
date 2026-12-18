@@ -1,0 +1,17 @@
+{
+  "checkpoint": "/vol/ckpt/ablation_s1337.pt",
+  "checkpoint_sha256": "79fb15d68a028ebe2a7e94178d74177c07ccdb0c386ead6352366abb24898319",
+  "step": 18310,
+  "ple_bigram_dim": 64,
+  "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+  "positions": 262144,
+  "mean_per_token_ce": 3.007004737854004,
+  "official_ce_same_run": 3.0072023794054985,
+  "difference": -0.0001976415514945984,
+  "consistent": true,
+  "npy": "pertoken_ablation_s1337.npy",
+  "npy_sha256": "a00a01701181ee6f96f7ec4ef936a392620ec7f234287313f79c25fed6712cf4",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "torch_version": "2.8.0+cu128"
+}

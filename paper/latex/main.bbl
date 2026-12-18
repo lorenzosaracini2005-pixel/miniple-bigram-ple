@@ -1,0 +1,85 @@
+\begin{thebibliography}{11}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[min(2026)]{miniple}
+{MiniPLE} challenge.
+\newblock \url{https://github.com/spindro/miniple-challenge}, 2026.
+\newblock Source release v1.0.2 (commit ab78ea3) and supplied baseline release
+  v1.1.0.
+
+\bibitem[Bisk et~al.(2020)Bisk, Zellers, Bras, Gao, and Choi]{bisk2020piqa}
+Yonatan Bisk, Rowan Zellers, Ronan~Le Bras, Jianfeng Gao, and Yejin Choi.
+\newblock {PIQA}: Reasoning about physical commonsense in natural language.
+\newblock In \emph{AAAI Conference on Artificial Intelligence}, 2020.
+
+\bibitem[Clark et~al.(2018)Clark, Cowhey, Etzioni, Khot, Sabharwal, Schoenick,
+  and Tafjord]{clark2018arc}
+Peter Clark, Isaac Cowhey, Oren Etzioni, Tushar Khot, Ashish Sabharwal, Carissa
+  Schoenick, and Oyvind Tafjord.
+\newblock Think you have solved question answering? {T}ry {ARC}, the {AI2}
+  reasoning challenge.
+\newblock \emph{arXiv preprint arXiv:1803.05457}, 2018.
+
+\bibitem[Gao et~al.()]{lmeval}
+Leo Gao et~al.
+\newblock A framework for few-shot language model evaluation
+  ({lm-evaluation-harness}).
+\newblock \url{https://github.com/EleutherAI/lm-evaluation-harness}.
+\newblock Commit d6de816.
+
+\bibitem[Huang et~al.(2025)Huang, Zhu, Wu, Zeng, Wang, Min, and
+  Zhou]{huang2025overtokenized}
+Hongzhi Huang, Defa Zhu, Banggu Wu, Yutao Zeng, Ya Wang, Qiyang Min, and Xun
+  Zhou.
+\newblock Over-tokenized transformer: Vocabulary is generally worth scaling.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2025.
+\newblock arXiv:2501.16975.
+
+\bibitem[Jordan et~al.(2026)]{moddednanogpt}
+Keller Jordan et~al.
+\newblock modded-nanogpt.
+\newblock \url{https://github.com/KellerJordan/modded-nanogpt}, 2026.
+\newblock Record ``Bigram Hash Embedding'' (PR \#201), commit 4ea6b93.
+
+\bibitem[Knuth(1998)]{knuth1998taocp}
+Donald~E. Knuth.
+\newblock \emph{The Art of Computer Programming, Volume 3: Sorting and
+  Searching}.
+\newblock Addison-Wesley, 2nd edition, 1998.
+
+\bibitem[Penedo et~al.(2024)Penedo, Kydl\'{i}\v{c}ek, Allal, Lozhkov, Mitchell,
+  Raffel, Werra, and Wolf]{penedo2024fineweb}
+Guilherme Penedo, Hynek Kydl\'{i}\v{c}ek, Loubna~Ben Allal, Anton Lozhkov,
+  Margaret Mitchell, Colin Raffel, Leandro~Von Werra, and Thomas Wolf.
+\newblock The {FineWeb} datasets: Decanting the web for the finest text data at
+  scale.
+\newblock \emph{arXiv preprint arXiv:2406.17557}, 2024.
+
+\bibitem[Roy et~al.(2022)Roy, Anil, Lai, Lee, Zhao, Zhang, Wang, Zhang, Wu,
+  Swavely, Yu, Dao, Fifty, Chen, and Wu]{roy2022ngrammer}
+Aurko Roy, Rohan Anil, Guangda Lai, Benjamin Lee, Jeffrey Zhao, Shuyuan Zhang,
+  Shibo Wang, Ye Zhang, Shen Wu, Rigel Swavely, Tao Yu, Phuong Dao, Christopher
+  Fifty, Zhifeng Chen, and Yonghui Wu.
+\newblock {N-Grammer}: Augmenting transformers with latent n-grams.
+\newblock \emph{arXiv preprint arXiv:2207.06366}, 2022.
+
+\bibitem[Wang et~al.(2025)Wang, Fu, Cai, Tang, Lyu, Fang, Zheng, Zhou, Zeng,
+  Xiao, Han, and Liu]{wang2025ultrafineweb}
+Yudong Wang, Zixuan Fu, Jie Cai, Peijun Tang, Hongya Lyu, Yewei Fang, Zhi
+  Zheng, Jie Zhou, Guoyang Zeng, Chaojun Xiao, Xu Han, and Zhiyuan Liu.
+\newblock {Ultra-FineWeb}: Efficient data filtering and verification for
+  high-quality {LLM} training data.
+\newblock \emph{arXiv preprint arXiv:2505.05427}, 2025.
+
+\bibitem[Zellers et~al.(2019)Zellers, Holtzman, Bisk, Farhadi, and
+  Choi]{zellers2019hellaswag}
+Rowan Zellers, Ari Holtzman, Yonatan Bisk, Ali Farhadi, and Yejin Choi.
+\newblock {HellaSwag}: Can a machine really finish your sentence?
+\newblock In \emph{Annual Meeting of the Association for Computational
+  Linguistics (ACL)}, 2019.
+
+\end{thebibliography}

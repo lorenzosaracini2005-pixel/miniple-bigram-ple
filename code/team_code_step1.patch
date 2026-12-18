@@ -1,0 +1,383 @@
+diff --git a/inference.py b/inference.py
+index 667e44a..02db551 100644
+--- a/inference.py
++++ b/inference.py
+@@ -18,6 +18,10 @@ class KVGenerator:
+                  temperature: float = 1.0, top_k: int = 20, top_p: float = 0.95,
+                  compile_decode: bool = True, cuda_graph: bool = True,
+                  prefill_chunk_size: int = 512):
++        if model.cfg.ple_bigram_dim:
++            raise ValueError("KVGenerator does not carry the previous token that bigram PLE "
++                             "needs (ple_bigram_dim > 0); score these models with "
++                             "scripts/evaluate_loss.py or scripts/evaluate.py instead")
+         weight = model.token_embedding.weight
+         if not FLASH_ATTN_AVAILABLE or not weight.is_cuda:
+             raise ValueError("KVGenerator requires CUDA and the pinned FlashAttention installation")
+diff --git a/model.py b/model.py
+index 4e1fcc0..4cc0a29 100644
+--- a/model.py
++++ b/model.py
+@@ -45,6 +45,9 @@ class MiniPLEConfig:
+ 
+     # Gemma-4-inspired per-layer token memory.
+     ple_dim: int = 64
++    # PLE channels per layer looked up by the hashed (previous, current) token pair
++    # instead of the current token alone; 0 keeps the v1.0.2 model unchanged.
++    ple_bigram_dim: int = 0
+ 
+     dropout: float = 0.0
+     rope_base: float = 10_000.0
+@@ -90,6 +93,8 @@ class MiniPLEConfig:
+             raise ValueError("n_heads must be divisible by n_kv_heads")
+         if self.head_dim % 2 != 0:
+             raise ValueError("head_dim must be even for RoPE")
++        if not 0 <= self.ple_bigram_dim <= self.ple_dim:
++            raise ValueError("ple_bigram_dim must be between 0 and ple_dim")
+         if len(self.attention_pattern) != self.n_layers or set(self.attention_pattern) - {"L", "G"}:
+             raise ValueError("attention_pattern must contain one L or G per layer")
+         if not isinstance(self.global_nope, bool):
+@@ -100,6 +105,21 @@ class MiniPLEConfig:
+             raise ValueError("loss_backend must be one of: auto, torch, liger, chunked")
+ 
+ 
++PLE_BIGRAM_ROWS = 1 << 15  # the hash keeps the top 15 of 32 bits
++
++
++def ple_bigram_rows(input_ids: torch.Tensor, vocab_size: int) -> torch.Tensor:
++    """Bigram PLE row of every position: a Knuth multiplicative hash of (x[t-1], x[t]).
++
++    prev[t] = x[t-1]; position 0 uses vocab_size, a reserved "no previous token" id.
++    For the 32,768-token vocabulary every product stays below 2**63 (exact in int64).
++    """
++    first = input_ids.new_full((input_ids.size(0), 1), vocab_size)
++    prev = torch.cat((first, input_ids[:, :-1]), dim=1).long()
++    pair = prev * (vocab_size + 1) + input_ids.long()
++    return ((pair * 2654435761) & 0xFFFFFFFF) >> 17
++
++
+ class RotaryEmbedding(nn.Module):
+     """Precomputed RoPE cache. Input layout is [B, T, H, D]."""
+ 
+@@ -293,7 +313,14 @@ class MiniPLE(nn.Module):
+         self.token_embedding = nn.Embedding(cfg.vocab_size, cfg.d_model)
+ 
+         # One packed lookup gives every token a distinct PLE vector per layer.
+-        self.ple_embedding = nn.Embedding(cfg.vocab_size, cfg.n_layers * cfg.ple_dim)
++        unigram_dim = cfg.ple_dim - cfg.ple_bigram_dim
++        self.ple_embedding = (nn.Embedding(cfg.vocab_size, cfg.n_layers * unigram_dim)
++                              if unigram_dim else None)
++        # A second packed lookup, indexed by the hashed (previous, current) token pair.
++        self.ple_bigram_embedding = (
++            nn.Embedding(PLE_BIGRAM_ROWS, cfg.n_layers * cfg.ple_bigram_dim)
++            if cfg.ple_bigram_dim else None
++        )
+         self.ple_context_norm = nn.RMSNorm(cfg.d_model, eps=cfg.rms_eps)
+         self.ple_context_proj = nn.Linear(
+             cfg.d_model, cfg.n_layers * cfg.ple_dim, bias=False
+@@ -351,9 +378,15 @@ class MiniPLE(nn.Module):
+ 
+     def _build_ple(self, input_ids: torch.Tensor, token_emb: torch.Tensor) -> torch.Tensor:
+         b, t = input_ids.shape
+-        static = self.ple_embedding(input_ids).to(dtype=token_emb.dtype).view(
+-            b, t, self.cfg.n_layers, self.cfg.ple_dim
+-        )
++        parts = []
++        if self.ple_embedding is not None:
++            parts.append(self.ple_embedding(input_ids))
++        if self.ple_bigram_embedding is not None:
++            rows = ple_bigram_rows(input_ids, self.cfg.vocab_size)
++            parts.append(self.ple_bigram_embedding(rows))
++        # Within each layer: unigram channels first, then bigram channels.
++        parts = [p.to(dtype=token_emb.dtype).view(b, t, self.cfg.n_layers, -1) for p in parts]
++        static = parts[0] if len(parts) == 1 else torch.cat(parts, dim=-1)
+         contextual = self.ple_context_proj(self.ple_context_norm(token_emb)).view(
+             b, t, self.cfg.n_layers, self.cfg.ple_dim
+         )
+diff --git a/scripts/train.sh b/scripts/train.sh
+index f0a215a..1e6ba34 100644
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -1,5 +1,7 @@
+ #!/usr/bin/env bash
+ # Default 3B-token single-GPU recipe, initialized from scratch. Pass --resume PATH to continue a checkpoint.
++# PLE_BIGRAM_DIM (default 0 = unchanged model) sets --ple-bigram-dim; SEED (default 1337) sets --seed.
++# Keep both unchanged when resuming.
+ set -euo pipefail
+ cd "$(dirname "${BASH_SOURCE[0]}")/.."
+ python_bin="${PYTHON:-$PWD/.venv/bin/python}"
+@@ -10,6 +12,8 @@ stage1_tokens="${STAGE1_TOKENS:-2100000000}"
+ decay_tokens="${DECAY_TOKENS:-900000000}"
+ mix_start_tokens="${MIX_START_TOKENS:-1500000000}"
+ warmup_tokens="${WARMUP_TOKENS:-10000000}"
++ple_bigram_dim="${PLE_BIGRAM_DIM:-0}"
++seed="${SEED:-1337}"
+ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
+ export TORCHINDUCTOR_COMPILE_THREADS="${TORCHINDUCTOR_COMPILE_THREADS:-4}"
+ export PYTHONUNBUFFERED=1
+@@ -67,6 +71,7 @@ printf '%s\n' training >"$out_dir/status"
+   --attn flash --loss-backend liger --dtype bf16 \
+   --sampled-softmax pr360 --full-softmax-at-decay \
+   --compile --compile-mode max-autotune-no-cudagraphs \
+-  --log-interval 10 --eval-interval 250 --eval-sequences 128 --save-interval 1000 --seed 1337 \
++  --log-interval 10 --eval-interval 250 --eval-sequences 128 --save-interval 1000 --seed "$seed" \
++  --ple-bigram-dim "$ple_bigram_dim" \
+   "$@" 2>&1 | tee -a "$out_dir/train.log"
+ printf '%s\n' complete >"$out_dir/status"
+diff --git a/tests/test_bigram_ple.py b/tests/test_bigram_ple.py
+new file mode 100644
+index 0000000..6779520
+--- /dev/null
++++ b/tests/test_bigram_ple.py
+@@ -0,0 +1,216 @@
++"""CPU checks for the bigram-indexed PLE (Track A proposal, correctness checks 1-5)."""
++import importlib.util
++import json
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import types
++import unittest
++from unittest.mock import patch
++
++import numpy as np
++import torch
++import torch.nn.functional as F
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++sys.path.insert(0, str(ROOT / "scripts"))
++import evaluate_loss
++from inference import KVGenerator
++from model import MiniPLE, MiniPLEConfig, ple_bigram_rows
++import train
++from train import make_optimizer, save_checkpoint
++
++V = 32_768
++OPTIMIZER_ARGS = types.SimpleNamespace(lr=6e-4, muon_lr=8e-4, weight_decay=0.1, beta1=0.9,
++                                       beta2=0.95, muon_momentum=0.95, muon_ns_steps=5,
++                                       compile=False)
++
++
++def small_config(ple_bigram_dim: int, **overrides) -> MiniPLEConfig:
++    """Course vocabulary and PLE width, with a narrow and shallow trunk for CPU speed."""
++    values = dict(max_seq_len=64, n_layers=4, d_model=64, d_ff=128, n_heads=2, n_kv_heads=1,
++                  head_dim=32, local_window=8, attention_pattern="GLLG",
++                  ple_bigram_dim=ple_bigram_dim, attn_backend="sdpa", loss_backend="chunked")
++    values.update(overrides)
++    return MiniPLEConfig(**values)
++
++
++def perturb(model: MiniPLE) -> MiniPLE:
++    """Make the zero-initialized residual projections non-zero so every path is exercised."""
++    with torch.no_grad():
++        for p in model.parameters():
++            p.add_(torch.randn_like(p) * 0.05)
++    return model
++
++
++def reference_hash(prev: int, current: int) -> int:
++    """The proposal's formula in exact Python integers (no int64 limit)."""
++    return ((prev * (V + 1) + current) * 2654435761 % 2**32) >> 17
++
++
++class ModelBuilt(Exception):
++    pass
++
++
++def train_config(directory: str, extra: list) -> MiniPLEConfig:
++    """Run train.main() with stub data until it builds the model; return that config."""
++    def stop(cfg):
++        raise ModelBuilt(cfg)
++    argv = ["train.py", "--data-dir", directory, "--out-dir", str(Path(directory) / "run"),
++            "--device", "cpu", *extra]
++    with patch.object(sys, "argv", argv), \
++            patch.object(train, "load_metadata", return_value={"vocab_size": V}), \
++            patch.object(train, "validate_prepared_data"), \
++            patch.object(train, "MiniPLE", side_effect=stop):
++        try:
++            train.main()
++        except ModelBuilt as built:
++            return built.args[0]
++    raise AssertionError("train.main() did not build a model")
++
++
++class BigramPLETests(unittest.TestCase):
++    def test_1_parameter_inventory_and_adamw_group(self):
++        for dim in (0, 32, 64):
++            model = MiniPLE(MiniPLEConfig(ple_bigram_dim=dim))
++            self.assertEqual(model.num_parameters(), 146_496_016)
++            tables = {"ple_embedding.weight": (V, 18 * (64 - dim)),
++                      "ple_bigram_embedding.weight": (V, 18 * dim)}
++            tables = {name: shape for name, shape in tables.items() if shape[1]}
++            params = dict(model.named_parameters())
++            self.assertEqual({name: tuple(params[name].shape) for name in tables}, tables)
++            self.assertEqual(sum(params[name].numel() for name in tables), 37_748_736)
++            print(f"\nple_bigram_dim={dim}: PLE tables {tables}")
++            optimizer = make_optimizer(model, OPTIMIZER_ARGS, torch.device("cpu"))
++            muon, adamw = optimizer.param_groups
++            self.assertEqual((muon["kind"], adamw["kind"]), ("muon", "adamw"))
++            self.assertTrue(set(tables) <= set(adamw["param_names"]))
++            self.assertFalse(set(tables) & set(muon["param_names"]))
++            del model, optimizer
++        for invalid in (-1, 65):
++            with self.assertRaisesRegex(ValueError, "ple_bigram_dim"):
++                MiniPLEConfig(ple_bigram_dim=invalid).validate()
++
++    def test_2_zero_bigram_dim_is_identical_to_v1_0_2(self):
++        try:
++            source = subprocess.run(["git", "-C", str(ROOT), "show", "v1.0.2:model.py"],
++                                    capture_output=True, text=True, check=True).stdout
++        except (OSError, subprocess.CalledProcessError):
++            self.skipTest("needs a git checkout with the v1.0.2 tag to load the reference model")
++        spec = importlib.util.spec_from_loader("model_v1_0_2", loader=None)
++        reference = importlib.util.module_from_spec(spec)
++        sys.modules[spec.name] = reference  # dataclasses resolve annotations through it
++        exec(compile(source, "v1.0.2:model.py", "exec"), reference.__dict__)
++
++        options = dict(attn_backend="sdpa", loss_backend="chunked")
++        torch.manual_seed(1337)
++        old = reference.MiniPLE(reference.MiniPLEConfig(**options)).eval()
++        torch.manual_seed(1337)
++        new = MiniPLE(MiniPLEConfig(ple_bigram_dim=0, **options)).eval()
++        old_state, new_state = old.state_dict(), new.state_dict()
++        self.assertEqual(list(old_state), list(new_state))
++        self.assertIn("ple_embedding.weight", new_state)
++        for name in old_state:
++            self.assertTrue(torch.equal(old_state[name], new_state[name]), name)
++
++        x = torch.randint(0, V, (2, 48), generator=torch.Generator().manual_seed(7))
++        with torch.no_grad():
++            self.assertTrue(torch.equal(old(x)["logits"], new(x)["logits"]))
++
++    def test_3_causality(self):
++        t = 20
++        for dim in (32, 64):
++            torch.manual_seed(1337)
++            model = perturb(MiniPLE(small_config(dim))).eval()
++            gen = torch.Generator().manual_seed(dim)
++            x = torch.randint(0, V, (2, 64), generator=gen)
++            changed = x.clone()
++            changed[:, t + 1:] = torch.randint(0, V, (2, 64 - t - 1), generator=gen)
++            with torch.no_grad():
++                before, after = model(x)["logits"], model(changed)["logits"]
++            self.assertEqual(before.dtype, torch.float32)
++            self.assertTrue(torch.equal(before[:, :t + 1], after[:, :t + 1]), dim)
++            self.assertFalse(torch.equal(before[:, t + 1:], after[:, t + 1:]), dim)
++
++    def test_4_index_function(self):
++        x = torch.tensor([[1, 2, 3, 32767, 0, 5, 5]])
++        self.assertEqual(ple_bigram_rows(x, V).tolist(),
++                         [[19847, 19391, 18531, 6120, 20708, 2954, 28466]])
++
++        gen = torch.Generator().manual_seed(1337)
++        x = torch.randint(0, V, (8, 512), generator=gen)
++        x[0, :4] = torch.tensor([V - 1, V - 1, 0, 0])  # extreme pairs
++        rows = ple_bigram_rows(x, V)
++        self.assertEqual(rows.dtype, torch.int64)
++        self.assertTrue(torch.equal(rows, ple_bigram_rows(x, V)))  # deterministic
++        self.assertTrue(((rows >= 0) & (rows < 32_768)).all())
++        for b, t in [(0, 0), (0, 1), (0, 2), (0, 3), (3, 0), (5, 1), (7, 511)]:
++            prev = V if t == 0 else int(x[b, t - 1])  # reserved value, not <|bos|> 32759
++            self.assertEqual(int(rows[b, t]), reference_hash(prev, int(x[b, t])), (b, t))
++        # The row at t depends only on (x[t-1], x[t]): editing any other position,
++        # or the other batch rows, leaves it unchanged.
++        t = 100
++        edited = torch.randint(0, V, x.shape, generator=gen)
++        edited[0, t - 1:t + 1] = x[0, t - 1:t + 1]
++        self.assertEqual(int(ple_bigram_rows(edited, V)[0, t]), int(rows[0, t]))
++        edited[0, t - 1] = (x[0, t - 1] + 1) % V
++        self.assertNotEqual(int(ple_bigram_rows(edited, V)[0, t]), int(rows[0, t]))
++
++    def test_5_evaluator_path_and_checkpoint_round_trip(self):
++        torch.manual_seed(1337)
++        cfg = small_config(32, max_seq_len=2048, local_window=64)
++        model = perturb(MiniPLE(cfg))
++        args = types.SimpleNamespace(**vars(OPTIMIZER_ARGS))
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "candidate.pt"
++            save_checkpoint(path, model, make_optimizer(model, args, torch.device("cpu")), 0, {},
++                            args, {"tokens_per_step": 163_840},
++                            torch.amp.GradScaler("cpu", enabled=False))
++            state = torch.load(path, map_location="cpu", weights_only=False)
++            self.assertEqual(state["model_config"]["ple_bigram_dim"], 32)
++            loaded = MiniPLE(MiniPLEConfig.from_checkpoint(state["model_config"]))
++            loaded.load_state_dict(state["model"], strict=True)
++            self.assertEqual(loaded.cfg.ple_bigram_dim, 32)
++            # train.py: the option reaches the model config, and a resume must keep it.
++            self.assertEqual(train_config(directory, []).ple_bigram_dim, 0)
++            self.assertEqual(train_config(directory, ["--ple-bigram-dim", "32"]).ple_bigram_dim, 32)
++            resumed = train_config(directory, ["--resume", str(path), "--ple-bigram-dim", "32"])
++            self.assertEqual(resumed.ple_bigram_dim, 32)
++            with self.assertRaisesRegex(ValueError, "ple_bigram_dim mismatch"):
++                train_config(directory, ["--resume", str(path)])
++
++            sequences, out = 4, Path(directory) / "validation.json"
++            argv = ["evaluate_loss.py", "--checkpoint", str(path), "--out", str(out),
++                    "--data-dir", str(ROOT / "baselines/validation"),
++                    "--batch-size", "3", "--device", "cpu", "--dtype", "fp32"]
++            with patch.object(evaluate_loss, "SEQUENCES", sequences), \
++                    patch.object(sys, "argv", argv):
++                evaluate_loss.main()
++            report = json.loads(out.read_text())
++
++        # Direct full-vocabulary next-token CE over the same first 4 x 2048 targets.
++        tokens = np.fromfile(ROOT / "baselines/validation/val_l2.bin", dtype=np.uint16,
++                             count=sequences * 2048 + 1).astype(np.int64)
++        x = torch.from_numpy(tokens[:-1]).view(sequences, 2048)
++        y = torch.from_numpy(tokens[1:]).view(sequences, 2048)
++        model.eval()
++        total = 0.0
++        with torch.no_grad():
++            for row in range(sequences):  # one row at a time keeps the logits small
++                logits = F.linear(model._decoder(x[row:row + 1])[0], model.token_embedding.weight)
++                total += F.cross_entropy(logits.double(), y[row], reduction="sum").item()
++        direct = total / (sequences * 2048)
++        # The evaluator sums 8,192 FP32 losses; the direct reference uses FP64.
++        self.assertAlmostEqual(report["loss"], direct, delta=1e-4)
++        self.assertEqual(report["validation_tokens"], sequences * 2048)
++
++    def test_cached_generation_refuses_bigram_models(self):
++        model = MiniPLE(small_config(32))
++        with self.assertRaisesRegex(ValueError, "previous token"):
++            KVGenerator(model)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/train.py b/train.py
+index 05c24f6..ef5455f 100644
+--- a/train.py
++++ b/train.py
+@@ -219,6 +219,9 @@ def parse_args():
+     p.add_argument("--device", default="auto", help="auto, cuda, mps, cpu, cuda:0, ...")
+     p.add_argument("--dtype", choices=["auto", "bf16", "fp16", "fp32"], default="auto")
+ 
++    p.add_argument("--ple-bigram-dim", type=int, default=0,
++                   help="PLE channels per layer indexed by the hashed (previous, current) "
++                        "token pair; 0 keeps the v1.0.2 model")
+     p.add_argument("--seed", type=int, default=1337)
+     p.add_argument("--resume", type=Path, default=None)
+     return p.parse_args()
+@@ -512,8 +515,11 @@ def main():
+         cfg = MiniPLEConfig.from_checkpoint(ckpt["model_config"])
+         if cfg.vocab_size != vocab_size or cfg.max_seq_len != args.seq_len:
+             raise ValueError("Resume vocabulary/context mismatch; keep data and --seq-len unchanged")
++        if cfg.ple_bigram_dim != args.ple_bigram_dim:
++            raise ValueError("Resume ple_bigram_dim mismatch; keep --ple-bigram-dim unchanged")
+     else:
+-        cfg = MiniPLEConfig(vocab_size=vocab_size, max_seq_len=args.seq_len)
++        cfg = MiniPLEConfig(vocab_size=vocab_size, max_seq_len=args.seq_len,
++                            ple_bigram_dim=args.ple_bigram_dim)
+     cfg.attn_backend = args.attn
+     cfg.loss_backend = args.loss_backend
+     cfg.gradient_checkpointing = args.grad_checkpointing
+@@ -526,6 +532,8 @@ def main():
+     )
+     print(f"position encoding: local=RoPE; global={'NoPE' if cfg.global_nope else 'RoPE'}")
+     print(f"attention layout: {cfg.attention_pattern}")
++    print(f"PLE channels per layer: {cfg.ple_dim - cfg.ple_bigram_dim} unigram, "
++          f"{cfg.ple_bigram_dim} bigram")
+     print(f"attention windows: local={cfg.local_window}; global/context={cfg.max_seq_len}")
+     print(f"learned attention sinks: {cfg.n_layers * cfg.n_heads} (one logit per head)")
+ 

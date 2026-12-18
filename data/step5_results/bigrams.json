@@ -1,0 +1,44 @@
+{
+  "train_file": "/vol/data/pilot_400m/stage1_l2.bin",
+  "train_file_sha256": "3319641f6ea954bdd7e2bff3866c346c814de5d75f615694b4338d5e543dfa17",
+  "train_tokens_used": 100000000,
+  "distinct_train_bigrams": 9863287,
+  "hash_rows": 32768,
+  "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+  "validation_positions_per_freq_bin": {
+    "[0,1)": 17242,
+    "[1,10)": 29843,
+    "[10,100)": 59652,
+    "[100,1000)": 75570,
+    "[1000,10000)": 48379,
+    "[10000,100000)": 23615,
+    "[100000,inf)": 7715
+  },
+  "validation_row_start_positions_excluded": 128,
+  "validation_unseen_bigram_share": 0.06580514167073767,
+  "collisions": {
+    "top_1000": {
+      "bigrams": 1000,
+      "share_in_a_shared_row": 0.034,
+      "share_expected_uniform_hash": 0.03002746833030978,
+      "rows_used": 983,
+      "train_token_coverage": 0.16084074160840742
+    },
+    "top_10000": {
+      "bigrams": 10000,
+      "share_in_a_shared_row": 0.2493,
+      "share_expected_uniform_hash": 0.26298712679776326,
+      "rows_used": 8702,
+      "train_token_coverage": 0.3180379331803793
+    },
+    "top_32768": {
+      "bigrams": 32768,
+      "share_in_a_shared_row": 0.626861572265625,
+      "share_expected_uniform_hash": 0.6321149453338333,
+      "rows_used": 20955,
+      "train_token_coverage": 0.4297426442974264
+    }
+  },
+  "npz": "bigrams.npz",
+  "content_sha256": "dbfbd5be4fc79ad997745596f589c6a5304e45fa9e107b9c5eccb66cd67d1af4"
+}

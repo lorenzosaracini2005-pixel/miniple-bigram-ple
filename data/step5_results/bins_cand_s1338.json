@@ -1,0 +1,86 @@
+{
+  "control_npy": "/vol/step5/pertoken_control.npy",
+  "control_npy_sha256": "91efcad4c188731b5be761938248733e6b451d1572a43269fb3785bbfd35cc7c",
+  "run_npy": "/vol/step5/pertoken_cand_s1338.npy",
+  "run_npy_sha256": "2884e5730349bfe670e53bab36ebd4a5fd1096a17b6b598dda1a3915962d9497",
+  "bigrams_npz_sha256": "e4e10fa4a484454e1eb1e2d841bb3426c29673ac4425d299a00ab9503414a945",
+  "delta": "run minus control, nats per token (negative = run better)",
+  "bin_by": "training-sample count of the input bigram (x[i-1], x[i])",
+  "overall": {
+    "mean_delta": -0.0034048146040828037,
+    "ci95": [
+      -0.007059449201038954,
+      3.7235070546382814e-05
+    ]
+  },
+  "bins": {
+    "[0,1)": {
+      "positions": 17242,
+      "mean_delta": 0.006899438693888967,
+      "ci95": [
+        -0.005984245098970173,
+        0.02005073231498031
+      ],
+      "mean_ce_control": 2.818740731814903
+    },
+    "[1,10)": {
+      "positions": 29843,
+      "mean_delta": -0.006642361278833923,
+      "ci95": [
+        -0.015139779819505426,
+        0.002398488470524668
+      ],
+      "mean_ce_control": 2.7708562545518465
+    },
+    "[10,100)": {
+      "positions": 59652,
+      "mean_delta": -0.004489680516369571,
+      "ci95": [
+        -0.011559797417347235,
+        0.0024712457345476783
+      ],
+      "mean_ce_control": 2.818558242723356
+    },
+    "[100,1000)": {
+      "positions": 75570,
+      "mean_delta": -0.005351581399697422,
+      "ci95": [
+        -0.011252315555893663,
+        0.000530456586642713
+      ],
+      "mean_ce_control": 2.921851551008254
+    },
+    "[1000,10000)": {
+      "positions": 48379,
+      "mean_delta": 0.004228649692487649,
+      "ci95": [
+        -0.00184874774022425,
+        0.010007345764578401
+      ],
+      "mean_ce_control": 3.146374193086697
+    },
+    "[10000,100000)": {
+      "positions": 23615,
+      "mean_delta": -0.009803233857354597,
+      "ci95": [
+        -0.019363355174521864,
+        -0.00031311309931024455
+      ],
+      "mean_ce_control": 3.4749774452627937
+    },
+    "[100000,inf)": {
+      "positions": 7715,
+      "mean_delta": -0.013750977920110586,
+      "ci95": [
+        -0.03121314571498534,
+        0.004756457821329378
+      ],
+      "mean_ce_control": 4.313650026936463
+    }
+  },
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 1234,
+    "unit": "validation sequence"
+  }
+}

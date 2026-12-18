@@ -1,0 +1,53 @@
+\section{Results}
+
+\begin{table}[t]
+  \caption{Final validation CE (nats/token) after 2,999,910,400 tokens, 146,496,016 parameters in every run. $\Delta$ is against the supplied control, re-scored on the same machine as each run. The second control seed was added after the results (exploratory).}
+  \label{tab:main}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lccrr@{}}
+    \toprule
+    Run & Bigram ch. & Seed & CE & $\Delta$ \\
+    \midrule
+    Control (supplied) & 0/64 & 1337 & 3.00824 & 0 \\
+    Control (ours, expl.) & 0/64 & 1338 & 3.00562 & $-0.0026$ \\
+    \textbf{Candidate} (primary) & 32/64 & 1337 & \textbf{3.00419} & $\mathbf{-0.0041}$ \\
+    Candidate & 32/64 & 1338 & 3.00474 & $-0.0035$ \\
+    Ablation & 64/64 & 1337 & 3.00725 & $-0.0010$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_delta_1col.pdf}
+  \caption{$\Delta$ from the supplied control at each of the 74 scheduled validations; the grey band is $\pm\delta$.}
+  \label{fig:delta}
+\end{figure}
+
+\paragraph{Final model and verdict.}
+Our final model is the candidate ($b=32$): half of the static PLE channels of every layer are bigram-indexed, at zero extra parameters.
+We kept it over the ablation because it was our best configuration and keeps a current-token fallback.
+\cref{tab:main} gives the results.
+The primary $\Delta=-0.0041$ is smaller than $\delta=0.005$ in magnitude, so the pre-registered verdict is \textbf{inconclusive: no effect detectable at this budget}.
+All three treatment runs end below the supplied control CE (the course target), but none reaches our stricter success threshold, 3.00324.
+The two candidate seeds differ by only 0.00055.
+However, the exploratory second control seed differs from the supplied control by 0.0026, the same order as the gains.
+Against the mean of the two controls, the candidates are at $-0.0027$ and $-0.0022$ and the ablation at $+0.0003$.
+Along training (\cref{fig:delta}) the candidates sit below the control at 68 and 67 of 74 validations.
+These points reuse the same 128 validation sequences along one run, so they are not independent evidence.
+A bootstrap over the validation sequences gives a 95\% interval of $[-0.0071,-0.0011]$ for the primary $\Delta$, but it ignores training-seed variability.
+
+\paragraph{What the analyses show.}
+The dose--response is not monotone: bigram-only PLE (ablation) is the run closest to the control, so bigram rows did not replace current-token rows.
+The channels are used: zeroing the bigram lookup at evaluation time raises CE by $+0.022$ (candidate) and $+0.035$ (ablation), while no single layer costs more than $+0.0015$, so the information is spread across layers.
+The clearest failure case is bigrams never seen in a 100M-token training sample (6.6\% of validation positions): there all three runs are worse than the control ($+0.0105$, $+0.0069$, $+0.0111$; the ablation's interval excludes zero), because an unseen pair is mapped to a row trained for other pairs.
+Frequent bigrams collide as often as a uniform hash predicts (62.7\% vs 63.2\% for the top 32,768), and the collision effect does not replicate across seeds.
+On the benchmarks no difference exceeds noise (largest $|z|=1.7$), \eg HellaSwag acc\_norm 33.00 vs 32.60 for the control.
+
+\paragraph{Cost and next step.}
+We used 7.7 A10 GPU-hours for the pilots and 49.7 RTX 3090 GPU-hours for the full runs (USD 17.95 paid; Modal on free credit).
+The design could only confirm gains above about 0.005 nats, and the control's seed spread turned out to be of the same order as our effect.
+The next experiment is therefore several full-budget seeds of both arms, so that the gap between arms can be compared with a measured spread rather than with a single pair of seeds.
+All numbers are development-set results on the public validation file.

@@ -1,0 +1,9 @@
+\section{Introduction}
+\label{sec:intro}
+
+The MiniPLE challenge~\cite{miniple} trains a 146M-parameter decoder-only language model from random initialization on about 3B tokens of Ultra-FineWeb~\cite{wang2025ultrafineweb}, a filtered version of FineWeb~\cite{penedo2024fineweb}.
+Models are compared by the mean full-vocabulary next-token CE (nats per token) on the first 262,144 targets of a frozen public validation file.
+Track~A fixes the token budget and the parameter band and asks for a lower final CE than a control trained with the unchanged code and data.
+
+Our objective was to test one architectural change under a fair, pre-registered comparison: the same parameter count, data bytes, schedule, optimizer and evaluation as the control, and a success rule fixed before any full run.
+We report the outcome as measured, including what did not work.

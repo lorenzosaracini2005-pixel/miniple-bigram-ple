@@ -1,0 +1,37 @@
+\section{Evaluated Approaches}
+\label{sec:approaches}
+
+\paragraph{Why Track A.}
+Track~A needs only one quantity, the final CE at a fixed budget, so the comparison does not depend on wall-clock timing.
+Rented GPUs differ in driver and host, which would undermine a time-to-target comparison.
+The course also supplies a control trained with the unchanged code on the same data, so after parity checks we could spend our budget on treatment runs rather than on re-training the control.
+
+\paragraph{Idea: bigram-indexed PLE.}
+In the reference model, layer $\ell$ receives
+$\mathrm{ple}[t,\ell]=(\mathrm{static}[t,\ell]+\mathrm{ctx}[t,\ell])/\sqrt{2}$.
+Both terms depend only on the current token $x_t$: the static part is a lookup in a $32768\times(18\cdot 64)$ table.
+Many predictions depend on short units (``New York'', subword continuations), and the first two layers are global attention without positional encoding, so ``which token came just before'' is not directly available there.
+We add one config field, \texttt{ple\_bigram\_dim}~$b$: in every layer the last $b$ static channels come from a second table indexed by a hashed bigram,
+$\mathrm{row}=((x_{t-1}(V{+}1)+x_t)\cdot 2654435761 \bmod 2^{32}) \gg 17$
+(Knuth multiplicative hashing~\cite{knuth1998taocp}, $V=32768$, with a reserved value for $t=0$), and the other $64-b$ channels keep the current-token lookup.
+Prior hashed $n$-gram embeddings~\cite{huang2025overtokenized,roy2022ngrammer,moddednanogpt} \emph{add} a table to the model.
+We instead keep the parameter count fixed: the candidate ($b=32$) splits the original table into two halves, so any gain must outweigh the lost current-token capacity and the hash collisions (about $10^9$ possible pairs share 32,768 rows).
+An ablation ($b=64$, bigram rows only) tests whether bigram rows can replace current-token rows altogether.
+
+\paragraph{Checks.}
+With $b=0$ our code gives bit-identical logits and the same parameter names as the course code.
+A CPU test confirms causality (changing tokens after position $t$ leaves earlier logits unchanged) and a fixed reference vector of hash rows.
+On every training machine the six data files matched the course hashes, and our re-score of the supplied control reproduced its CE (3.0082439557) exactly.
+
+\paragraph{Pilots and pre-registration.}
+Four pilots of 0.4B tokens on an A10 (control seeds 1337/1338, candidate, ablation) gave CE 3.412861, 3.411292, 3.413215 and 3.412777.
+At this short budget the bigram variants showed \emph{no} advantage, but they trained stably (peak memory $\le$ 19.25\,GiB), so we kept both for the full runs.
+The two control pilots differ by 0.00157, so we fixed
+$\delta=\max(2\cdot 0.00157,\,0.005)=0.005$ nats before any full run.
+The rule: success if $\mathrm{CE}_{\text{cand}}\le\mathrm{CE}_{\text{ctrl}}-\delta$, rejection if $\mathrm{CE}_{\text{cand}}\ge\mathrm{CE}_{\text{ctrl}}+\delta$, and inconclusive otherwise.
+The primary comparison is the candidate with seed 1337; a second seed (1338) is supporting evidence only.
+
+\paragraph{Full runs.}
+Each full run trained for exactly 2,999,910,400 tokens (18,310 updates) on one rented RTX 3090, with no interruptions or resumes and the unchanged schedule, data mixture and Muon/AdamW optimizer.
+Benchmarks used the course harness, based on lm-evaluation-harness~\cite{lmeval}, zero-shot on the full HellaSwag~\cite{zellers2019hellaswag}, PIQA~\cite{bisk2020piqa} and ARC~\cite{clark2018arc} sets.
+After the results we added one exploratory run: a second control seed (\texttt{control\_s1338}), trained with the same code, to measure the control's own seed spread.
